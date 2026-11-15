@@ -1,0 +1,26 @@
+# Local credentials and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.ssh/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Local runtime state and logs
+/data/
+/volumes/
+/logs/
+*.log
+*.sqlite3
+
+# Editor and operating system
+.DS_Store
+.idea/
+.vscode/
