@@ -1,0 +1,10 @@
+services:
+  plaid-generator:
+    image: python:3.12-slim
+    working_dir: /app
+    env_file:
+      - .env
+    volumes:
+      - ./services/plaid:/app:ro
+      - ./data:/data
+    command: ["python", "app.py"]
