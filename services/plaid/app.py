@@ -3,8 +3,8 @@ import os
 import urllib.request
 from pathlib import Path
 from urllib.error import HTTPError
+from customer import STATE_FILE, customer_id, sandbox_username
 
-STATE_FILE = Path("/data/plaid_item.json")
 PLAID_URL = "https://sandbox.plaid.com"
 
 
@@ -32,7 +32,7 @@ if not os.getenv("PLAID_CLIENT_ID") or not os.getenv("PLAID_SECRET"):
     raise SystemExit("Plaid Client ID or Sandbox secret is missing")
 
 if STATE_FILE.exists():
-    print("Item already saved for customer_001; reusing it.")
+    print(f"Item already saved for {customer_id}; reusing it.")
     raise SystemExit(0)
 
 try:
@@ -42,7 +42,7 @@ try:
             "institution_id": "ins_109508",
             "initial_products": ["transactions"],
             "options": {
-                "override_username": "user_transactions_dynamic",
+                "override_username": sandbox_username,
                 "override_password": "pass_good",
             },
         },
@@ -59,7 +59,7 @@ except HTTPError as error:
     )
 
 state = {
-    "customer_id": "customer_001",
+    "customer_id": customer_id,
     "item_id": exchanged["item_id"],
     "access_token": exchanged["access_token"],
     "cursor": None,
@@ -73,4 +73,4 @@ file_descriptor = os.open(
 with os.fdopen(file_descriptor, "w") as file:
     json.dump(state, file)
 
-print("Created and saved a Sandbox Item for customer_001.")
+print("Created and saved a Sandbox Item for {customer_id}.")

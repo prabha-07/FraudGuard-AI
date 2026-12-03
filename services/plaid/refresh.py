@@ -3,11 +3,12 @@ import os
 import urllib.request
 from pathlib import Path
 from urllib.error import HTTPError
+from customer import STATE_FILE
 
 if os.getenv("PLAID_ENV") != "sandbox":
     raise SystemExit("PLAID_ENV must be sandbox")
 
-with Path("/data/plaid_item.json").open() as file:
+with STATE_FILE.open() as file:
     state = json.load(file)
 
 body = {

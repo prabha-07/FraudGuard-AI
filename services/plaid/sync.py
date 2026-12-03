@@ -4,8 +4,8 @@ import tempfile
 import urllib.request
 from pathlib import Path
 from urllib.error import HTTPError
+from customer import STATE_FILE
 
-STATE_FILE = Path("/data/plaid_item.json")
 OUTPUT_FILE = Path("/data/transactions.jsonl")
 
 if os.getenv("PLAID_ENV") != "sandbox":
