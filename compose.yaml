@@ -27,5 +27,61 @@ services:
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes:
       - kafka_data:/var/lib/kafka/data
+  flink-jobmanager:
+    build: ./services/flink
+    command: jobmanager
+    restart: unless-stopped
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        parallelism.default: 3
+    volumes:
+        - flink_checkpoints:/opt/flink/checkpoints
+
+  flink-taskmanager:
+    build: ./services/flink
+    command: taskmanager
+    restart: unless-stopped
+    depends_on:
+      - flink-jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 3
+        parallelism.default: 3
+    volumes:
+        - flink_checkpoints:/opt/flink/checkpoints
+
+  flink-sql-client:
+    build: ./services/flink
+    command: bin/sql-client.sh
+    depends_on:
+      - flink-jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        rest.address: flink-jobmanager
+    volumes:
+      - ./services/flink/sql:/opt/flink/sql:ro
+      - flink_checkpoints:/opt/flink/checkpoints
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  redis-consumer:
+    build: ./services/redis
+    restart: unless-stopped
+    depends_on:
+      - kafka
+      - redis
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
 volumes:
   kafka_data:
+  flink_checkpoints:
+  redis_data:
