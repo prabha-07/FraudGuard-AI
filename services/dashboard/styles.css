@@ -1,0 +1,26 @@
+.fg-hero {
+    padding: 2rem 2.4rem;
+    margin-bottom: 1.5rem;
+    border-radius: 20px;
+    background: linear-gradient(120deg, #14233d, #253c71 70%, #405de6);
+    color: white;
+}
+
+.fg-hero .eyebrow {
+    color: #afc5ff;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+}
+
+.fg-hero h1 {
+    color: white;
+    font-size: 2.25rem;
+    margin: 0.45rem 0;
+}
+
+.fg-hero p {
+    color: #dce6ff;
+    margin: 0;
+    max-width: 700px;
+}

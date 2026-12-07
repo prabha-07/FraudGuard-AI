@@ -81,6 +81,56 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       REDIS_HOST: redis
+
+  detector-train:
+    build: ./services/detector
+    working_dir: /app
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data:/data
+    command: ["python", "train.py"]
+
+  investigation-worker:
+    build: ./services/investigation
+    restart: unless-stopped
+    user: "1001:1001"
+    working_dir: /app
+    environment:
+      LLM_BASE_URL: http://10.4.36.208:8000/v1
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      HOME: /tmp
+      XDG_DATA_HOME: /data/investigations/crewai-data
+      XDG_CACHE_HOME: /tmp/fraudguard-cache
+      CREWAI_TRACING_ENABLED: "false"
+    volumes:
+      - ./services/investigation:/app:ro
+      - ./data:/data
+    depends_on:
+      - kafka
+    command: ["python", "worker.py"]
+
+  analyst-dashboard:
+    build: ./services/dashboard
+    restart: unless-stopped
+    user: "1001:1001"
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/fraudguard-dashboard-cache
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    volumes:
+      - ./services/dashboard:/app:ro
+      - ./data/investigations:/cases:ro
+    ports:
+      - "127.0.0.1:8501:8501"
+    command:
+      - streamlit
+      - run
+      - app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+
 volumes:
   kafka_data:
   flink_checkpoints:

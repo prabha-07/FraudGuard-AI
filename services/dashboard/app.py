@@ -1,0 +1,278 @@
+import json
+from pathlib import Path
+
+import streamlit as st
+
+
+CASE_DIR = Path("/cases")
+
+
+def load_cases():
+    cases = []
+
+    for path in CASE_DIR.glob("*-case.json"):
+        try:
+            case = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+
+        if (
+            isinstance(case, dict)
+            and case.get("alert_id")
+            and isinstance(case.get("source_alert"), dict)
+            and isinstance(case.get("analyst_review"), dict)
+        ):
+            cases.append(case)
+
+    return sorted(
+        cases,
+        key=lambda case: case.get("created_at", ""),
+        reverse=True,
+    )
+
+
+def money(value):
+    try:
+        return f"${float(value):,.2f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def score(value):
+    try:
+        return f"{float(value):.4f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def show_items(items):
+    if not items:
+        st.caption("None recorded.")
+        return
+
+    for item in items:
+        st.write(f"• {item}")
+
+
+st.set_page_config(
+    page_title="FraudGuard | Analyst workspace",
+    layout="wide",
+)
+
+st.html(Path(__file__).with_name("styles.css"))
+
+st.html(
+    """
+    <div class="fg-hero">
+        <div class="eyebrow">FRAUDGUARD / ANALYST WORKSPACE</div>
+        <h1>Investigation queue</h1>
+        <p>Review anomaly candidates, inspect the supporting facts,
+        and decide which checks a human analyst should perform.</p>
+    </div>
+    """
+)
+
+cases = load_cases()
+
+st.sidebar.title("FraudGuard")
+st.sidebar.caption("Analyst workspace · read-only")
+st.sidebar.button("Refresh cases", use_container_width=True)
+
+if not cases:
+    st.info(
+        "No investigation reports found. This dashboard reads "
+        "/data/investigations/*-case.json on the CPU VM."
+    )
+    st.stop()
+
+case_by_id = {case["alert_id"]: case for case in cases}
+
+
+def case_label(case_id):
+    alert = case_by_id[case_id]["source_alert"]
+    return (
+        f"{alert.get('customer_id', 'Unknown customer')} · "
+        f"{alert.get('transaction_date', 'Unknown date')} · "
+        f"{case_id[:8]}"
+    )
+
+
+selected_id = st.sidebar.selectbox(
+    "Open a case",
+    list(case_by_id),
+    format_func=case_label,
+)
+
+case = case_by_id[selected_id]
+alert = case["source_alert"]
+review = case["analyst_review"]
+
+pending = sum(
+    item.get("status") == "pending_human_review"
+    for item in cases
+)
+customers = {
+    item["source_alert"].get("customer_id")
+    for item in cases
+}
+
+metric1, metric2, metric3 = st.columns(3)
+
+with metric1:
+    with st.container(border=True):
+        st.metric("Investigation cases", len(cases))
+
+with metric2:
+    with st.container(border=True):
+        st.metric("Awaiting human review", pending)
+
+with metric3:
+    with st.container(border=True):
+        st.metric("Customers represented", len(customers))
+
+st.subheader("Case queue")
+
+queue = [
+    {
+        "Date": item["source_alert"].get("transaction_date"),
+        "Customer": item["source_alert"].get("customer_id"),
+        "Amount": item["source_alert"].get("amount"),
+        "Score": item["source_alert"].get("score"),
+        "Status": item.get("status", "unknown")
+            .replace("_", " ")
+            .title(),
+        "Case ID": item["alert_id"][:8],
+    }
+    for item in cases
+]
+
+st.dataframe(
+    queue,
+    hide_index=True,
+    width="stretch",
+    column_config={
+        "Amount": st.column_config.NumberColumn(
+            "Amount", format="$%.2f"
+        ),
+        "Score": st.column_config.NumberColumn(
+            "Score", format="%.4f"
+        ),
+    },
+)
+
+st.caption("Choose a case in the sidebar to inspect its report.")
+st.divider()
+
+title_col, status_col = st.columns([3, 1])
+
+with title_col:
+    st.subheader(
+        f"Case review · {alert.get('customer_id', 'Unknown customer')}"
+    )
+    st.caption(
+        f"Transaction {alert.get('transaction_id', 'unknown')}  ·  "
+        f"Case {selected_id}"
+    )
+
+with status_col:
+    st.info("Pending human review")
+
+detail1, detail2, detail3, detail4 = st.columns(4)
+
+with detail1:
+    with st.container(border=True):
+        st.metric("Transaction", money(alert.get("amount")))
+
+with detail2:
+    with st.container(border=True):
+        st.metric("Prior outflow mean", money(alert.get("prior_mean")))
+
+with detail3:
+    with st.container(border=True):
+        st.metric("Anomaly score", score(alert.get("score")))
+
+with detail4:
+    with st.container(border=True):
+        st.metric("Alert threshold", score(alert.get("threshold")))
+
+st.caption(
+    "A lower Isolation Forest score is more unusual. The score is "
+    "not a fraud probability or a fraud determination."
+)
+
+evidence_tab, investigation_tab, checks_tab, raw_tab = st.tabs(
+    ["Evidence", "Investigation", "Analyst checks", "Source record"]
+)
+
+with evidence_tab:
+    left, right = st.columns([1.4, 1])
+
+    with left:
+        with st.container(border=True):
+            st.subheader("Recorded observations")
+            show_items(review.get("observations", []))
+
+    with right:
+        with st.container(border=True):
+            st.subheader("Case details")
+            st.write(
+                "**Transaction date:** "
+                f"{alert.get('transaction_date', 'unknown')}"
+            )
+            st.write(
+                f"**Source:** {alert.get('source', 'unknown')}"
+            )
+            st.write(
+                f"**Model:** {alert.get('model_version', 'unknown')}"
+            )
+            st.write(
+                f"**Account:** {alert.get('account_id', 'unknown')}"
+            )
+            st.write(
+                f"**Item:** {alert.get('item_id', 'unknown')}"
+            )
+
+with investigation_tab:
+    left, right = st.columns(2)
+
+    with left:
+        with st.container(border=True):
+            st.subheader("Possible benign explanations")
+            st.caption("Hypotheses to verify, not established facts.")
+            show_items(
+                review.get("plausible_benign_explanations", [])
+            )
+
+    with right:
+        with st.container(border=True):
+            st.subheader("Missing information")
+            show_items(review.get("missing_information", []))
+
+    st.warning(
+        "This case does not provide a weekend frequency baseline. "
+        "Do not treat a suggested weekend comparison as an observation."
+    )
+
+with checks_tab:
+    with st.container(border=True):
+        st.subheader("Recommended checks")
+        show_items(review.get("recommended_checks", []))
+
+    st.caption(
+        "Recommendation: human review. Checking an item here does "
+        "not record a decision or change the case."
+    )
+
+with raw_tab:
+    with st.expander("Model input features"):
+        st.json(alert.get("features", {}))
+
+    with st.expander("Investigator notes · unverified"):
+        st.write(case.get("investigator_notes_unverified", ""))
+
+    st.download_button(
+        "Download case JSON",
+        data=json.dumps(case, indent=2),
+        file_name=f"{selected_id}-case.json",
+        mime="application/json",
+    )
