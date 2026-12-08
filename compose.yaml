@@ -81,6 +81,20 @@ services:
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       REDIS_HOST: redis
+  warehouse-loader:
+    build: ./services/warehouse
+    restart: unless-stopped
+    working_dir: /app
+    env_file:
+      - ./services/warehouse/.env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - ./services/warehouse:/app:ro
+      - ./data/synthetic/v2:/data/synthetic/v2:ro
+    depends_on:
+      - kafka
+    command: ["python", "consumer.py"]
 
   detector-train:
     build: ./services/detector

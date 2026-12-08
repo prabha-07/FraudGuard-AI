@@ -3,11 +3,11 @@
 ## Flink savepoints
 
 - Normalize (`services/flink/sql/normalize.sql`):
-  `file:///opt/flink/checkpoints/savepoints/PASTE_EXACT_PATH`
+  `file:///opt/flink/checkpoints/savepoints/savepoint-28f1f5-4f7db60ee787`
 - Transaction features v2 (`services/flink/sql/features-v2.sql`):
-  `file:///opt/flink/checkpoints/savepoints/PASTE_EXACT_PATH`
+  `file:///opt/flink/checkpoints/savepoints/savepoint-10c765-d97775ae9d4a`
 - Account features v1 (`services/flink/sql/account-features.sql`):
-  `file:///opt/flink/checkpoints/savepoints/PASTE_EXACT_PATH`
+  `file:///opt/flink/checkpoints/savepoints/savepoint-98bc01-ef727613dc6a`
 
 Restore each SQL job from its corresponding savepoint using
 `-Dexecution.state-recovery.path=...`. Start Kafka and the Flink
