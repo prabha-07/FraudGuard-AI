@@ -231,7 +231,109 @@ with evidence_tab:
             st.write(
                 f"**Item:** {alert.get('item_id', 'unknown')}"
             )
+    warehouse = case.get("postgresql_warehouse_evidence")
 
+    if warehouse is None:
+        st.caption(
+            "This case was created before PostgreSQL evidence "
+            "was added to investigations."
+        )
+    else:
+        customer = warehouse.get("customer") or {}
+        item = warehouse.get("item") or {}
+        account = warehouse.get("account") or {}
+        account_context = (
+            warehouse.get("matched_account_context") or {}
+        )
+
+        st.divider()
+        st.subheader("PostgreSQL account evidence")
+        st.caption(
+            "The profile was read during investigation and may "
+            "have changed since the alert. The ledger sample "
+            "contains events observed before the alert; multiple "
+            "events can describe one transaction."
+        )
+
+        st.dataframe(
+            [{
+                "Customer": customer.get("customer_id"),
+                "Institution": (
+                    item.get("institution_name") or "Unknown"
+                ),
+                "Account": account.get("account_id"),
+                "Account type": (
+                    account.get("account_type") or "Unknown"
+                ),
+                "Currency": (
+                    account.get("iso_currency_code") or "Unknown"
+                ),
+            }],
+            hide_index=True,
+            width="stretch",
+        )
+
+        context_cols = st.columns(3)
+        with context_cols[0]:
+            st.metric(
+                "Prior posted outflows",
+                str(account_context.get("prior_count", "—")),
+            )
+        with context_cols[1]:
+            st.metric(
+                "Prior seven days",
+                str(account_context.get("prior_7d_count", "—")),
+            )
+        with context_cols[2]:
+            st.metric(
+                "Prior matching 90 days",
+                str(
+                    account_context.get(
+                        "prior_matching_90d_count", "—"
+                    )
+                ),
+            )
+
+        st.subheader("Recent account ledger events")
+        prior_events = warehouse.get(
+            "recent_prior_account_events"
+        ) or []
+
+        if prior_events:
+            st.dataframe(
+                [
+                    {
+                        "Observed": row.get("observed_at"),
+                        "Date": row.get("transaction_date"),
+                        "Amount": row.get("amount"),
+                        "Merchant": row.get("merchant_name"),
+                        "Transaction": row.get("transaction_id"),
+                    }
+                    for row in prior_events
+                ],
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Amount": st.column_config.NumberColumn(
+                        "Amount", format="$%.2f"
+                    ),
+                },
+            )
+            st.caption(
+                f"Showing {len(prior_events)} recent ledger "
+                "events, capped at 12."
+            )
+        else:
+            st.caption(
+                "No earlier posted account events were returned."
+            )
+
+        with st.expander("Customer's recorded accounts"):
+            st.dataframe(
+                warehouse.get("customer_accounts") or [],
+                hide_index=True,
+                width="stretch",
+            )
 with investigation_tab:
     left, right = st.columns(2)
 
