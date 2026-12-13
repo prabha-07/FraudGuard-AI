@@ -8,48 +8,7 @@ FraudGuard AI turns a stream of test transactions into reviewable cases. An anom
 
 ## High-level design
 
-```mermaid
-flowchart TB
-    accTitle: FraudGuard AI high-level design
-    accDescr: VM2 screens Kafka transactions and sends flagged events for CrewAI review. The warehouse loader writes evidence to PostgreSQL on VM3. CrewAI reads that evidence and calls vLLM on the GPU VM before saving an analyst case.
-    subgraph APP["VM2 · Streaming and application"]
-        IN["Synthetic producer or HTTP intake"]
-        FLINK["Flink · Normalize and derive features"]
-        CTX["Context workers · Redis account history"]
-        SCORE["Isolation Forest v3 · Anomaly scoring"]
-        LOAD["Warehouse loader"]
-        CREW["CrewAI · Evidence and case review"]
-        UI["Streamlit · Analyst dashboard"]
-
-        IN -->|"Kafka raw events"| FLINK
-        FLINK -->|"Kafka transaction features"| CTX
-        CTX -->|"Kafka account context"| SCORE
-        SCORE -->|"Kafka alerts for flagged events"| CREW
-        CREW -->|"Structured case report"| UI
-        FLINK -->|"Transaction features"| LOAD
-        CTX -->|"Account context"| LOAD
-    end
-
-    subgraph WAREHOUSE["VM3 · Warehouse"]
-        DB[("PostgreSQL · Transaction and account evidence")]
-    end
-
-    subgraph GPU["GPU VM · Model serving"]
-        LLM["vLLM · Qwen3-8B-AWQ"]
-    end
-
-    LOAD -->|"Write evidence"| DB
-    CREW -->|"Read evidence"| DB
-    CREW -->|"Request inference"| LLM
-
-    classDef stream fill:#e6f4ff,stroke:#2563a0,color:#102840
-    classDef investigation fill:#dbf6ef,stroke:#137c6b,color:#133630
-    classDef dependency fill:#f4eafb,stroke:#7950a4,color:#342143
-
-    class IN,FLINK,CTX,SCORE,LOAD stream
-    class CREW,UI investigation
-    class DB,LLM dependency
-```
+![FraudGuard AI overview: stream transactions, score for anomalies, and investigate flagged events for analyst review.](docs/assets/fraudguard-overview.svg)
 
 Kafka connects the stream processing stages and separates scoring from investigation. PostgreSQL stores evidence for the investigation worker. The GPU VM serves inference for case analysis and review.
 
