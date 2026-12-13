@@ -374,8 +374,8 @@ def main():
                 continue
 
             cutoff = (
-                int(time.time() * 1000)
-                - grace * 1000
+                time.time_ns() // 1000
+                - grace * 1_000_000
             )
             oldest = store.zrangebyscore(
                 pending_key,

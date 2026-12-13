@@ -4,7 +4,7 @@ import json
 import os
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import redis
@@ -131,7 +131,9 @@ def main():
                 raise ValueError("Feature observed_at has no timezone")
 
             member = f"{partition}:{offset}"
-            event_time_ms = int(observed.timestamp() * 1000)
+            utc_observed = observed.astimezone(timezone.utc)
+            elapsed = utc_observed - datetime(1970, 1, 1, tzinfo=timezone.utc)
+            event_time_us = (elapsed.days * 86_400_000_000 + elapsed.seconds * 1_000_000 + elapsed.microseconds)
 
             # The queued event and its next offset become visible together.
             transaction = store.pipeline(transaction=True)
@@ -139,7 +141,7 @@ def main():
                 payload_key, member, message.value()
             )
             transaction.zadd(
-                pending_key, {member: event_time_ms}
+                pending_key, {member: event_time_us}
             )
             transaction.hset(
                 next_offsets_key, partition, offset + 1

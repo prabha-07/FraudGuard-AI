@@ -1,3 +1,6 @@
+import os
+from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, Request, build_opener
 import json
 from pathlib import Path
 
@@ -76,6 +79,110 @@ cases = load_cases()
 
 st.sidebar.title("FraudGuard")
 st.sidebar.caption("Analyst workspace · read-only")
+account_by_customer = {}
+
+with Path("/accounts.jsonl").open() as account_file:
+    for line in account_file:
+        row = json.loads(line)
+
+        if (
+            row.get("source") == "synthetic"
+            and row.get("iso_currency_code") == "USD"
+        ):
+            account_by_customer.setdefault(
+                row["customer_id"],
+                row["account_id"],
+            )
+
+test_customers = sorted(account_by_customer)[:50]
+
+with st.sidebar.expander(
+    "Submit synthetic transaction",
+    expanded=False,
+):
+    st.caption(
+        "For the concurrency evaluation. "
+        "This publishes a new simulated transaction."
+    )
+
+    with st.form("synthetic_submission"):
+        customer_id = st.selectbox(
+            "Synthetic customer",
+            test_customers,
+        )
+        amount = st.number_input(
+            "Amount (USD)",
+            min_value=0.01,
+            max_value=25000.00,
+            value=82.60,
+            step=1.00,
+        )
+        submitted = st.form_submit_button(
+            "Submit transaction",
+            use_container_width=True,
+        )
+
+    if submitted:
+        request = Request(
+            os.environ["TRANSACTION_API_URL"]
+            + "/v1/transactions",
+            data=json.dumps({
+                "customer_id": customer_id,
+                "account_id": account_by_customer[
+                    customer_id
+                ],
+                "amount": amount,
+            }).encode(),
+            headers={
+                "Content-Type": "application/json"
+            },
+            method="POST",
+        )
+
+        # VM-internal service calls must not use
+        # any host HTTP proxy settings.
+        opener = build_opener(ProxyHandler({}))
+
+        try:
+            with opener.open(
+                request,
+                timeout=35,
+            ) as response:
+                result = json.load(response)
+
+            st.success(
+                "Kafka accepted transaction "
+                f"{result['event_id']}."
+            )
+
+        except HTTPError as error:
+            try:
+                result = json.load(error)
+            except ValueError:
+                result = {}
+
+            if (
+                error.code == 503
+                and result.get("error")
+                == "Server Busy"
+            ):
+                st.error(
+                    "Server Busy (503). "
+                    "Please retry shortly."
+                )
+            else:
+                st.error(
+                    f"Submission failed "
+                    f"({error.code}): "
+                    f"{result.get('error', 'unknown')}"
+                )
+
+        except URLError as error:
+            st.error(
+                f"Submission service unavailable: "
+                f"{error.reason}"
+            )
+
 st.sidebar.button("Refresh cases", use_container_width=True)
 
 if not cases:
