@@ -1,3 +1,9 @@
+# Current FraudGuard resume state
+
+Use [the 2026-12-09 checkpoint](checkpoint-2026-12-09.md) for the live v3 pipeline. The older notes below describe earlier prototypes.
+
+---
+
 # FraudGuard resume state — 2026-12-07
 
 ## Flink savepoints

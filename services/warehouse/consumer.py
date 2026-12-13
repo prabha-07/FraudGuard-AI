@@ -70,7 +70,7 @@ INSERT INTO fraudguard.fact_account_context (
     %s, %s, %s,
     %s, %s, %s
 )
-ON CONFLICT (kafka_topic, kafka_partition, kafka_offset) DO NOTHING
+ON CONFLICT  DO NOTHING
 """
 
 

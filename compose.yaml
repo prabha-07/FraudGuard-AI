@@ -27,6 +27,7 @@ services:
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     volumes:
       - kafka_data:/var/lib/kafka/data
+
   flink-jobmanager:
     build: ./services/flink
     command: jobmanager
@@ -51,6 +52,25 @@ services:
         parallelism.default: 3
     volumes:
         - flink_checkpoints:/opt/flink/checkpoints
+
+  transaction-ingress:
+    image: fraudguard-ai-detector-train
+    restart: unless-stopped
+    user: "1001:1001"
+    working_dir: /app
+    depends_on:
+      - kafka
+      - redis
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+      MAX_INFLIGHT_CONTEXT: "8"
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data/synthetic/v2:/data/synthetic/v2:ro
+    ports:
+      - "127.0.0.1:8600:8600"
+    command: ["python", "ingress_stage3_v1.py"]
 
   flink-sql-client:
     build: ./services/flink
@@ -104,8 +124,68 @@ services:
       - ./data:/data
     command: ["python", "train.py"]
 
+  context-ingest:
+    image: fraudguard-ai-detector-train
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      - kafka
+      - redis
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data:/data:ro
+    command: ["python", "context_ingest_v1.py"]
+
+  context-process:
+    image: fraudguard-ai-detector-train
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      - kafka
+      - redis
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data:/data:ro
+    command: ["python", "context_process_v1.py"]
+
+  context-publish:
+    image: fraudguard-ai-detector-train
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      - kafka
+      - redis
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_HOST: redis
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data:/data:ro
+    command: ["python", "context_publish_v1.py"]
+
+  detector-live-v3:
+    image: fraudguard-ai-detector-train
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    volumes:
+      - ./services/detector:/app:ro
+      - ./data:/data:ro
+    command: ["python", "score_live_v3.py"]
+
   investigation-worker:
     build: ./services/investigation
+    env_file:
+      - ./data/investigation-db.env
     restart: unless-stopped
     user: "1001:1001"
     working_dir: /app
@@ -132,9 +212,11 @@ services:
       HOME: /tmp
       XDG_CACHE_HOME: /tmp/fraudguard-dashboard-cache
       STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      TRANSACTION_API_URL: http://transaction-ingress:8600
     volumes:
       - ./services/dashboard:/app:ro
       - ./data/investigations:/cases:ro
+      - ./data/synthetic/v2/accounts.jsonl:/accounts.jsonl:ro
     ports:
       - "127.0.0.1:8501:8501"
     command:

@@ -1,3 +1,6 @@
+import os
+from urllib.error import HTTPError, URLError
+from urllib.request import ProxyHandler, Request, build_opener
 import json
 from pathlib import Path
 
@@ -76,6 +79,110 @@ cases = load_cases()
 
 st.sidebar.title("FraudGuard")
 st.sidebar.caption("Analyst workspace · read-only")
+account_by_customer = {}
+
+with Path("/accounts.jsonl").open() as account_file:
+    for line in account_file:
+        row = json.loads(line)
+
+        if (
+            row.get("source") == "synthetic"
+            and row.get("iso_currency_code") == "USD"
+        ):
+            account_by_customer.setdefault(
+                row["customer_id"],
+                row["account_id"],
+            )
+
+test_customers = sorted(account_by_customer)[:50]
+
+with st.sidebar.expander(
+    "Submit synthetic transaction",
+    expanded=False,
+):
+    st.caption(
+        "For the concurrency evaluation. "
+        "This publishes a new simulated transaction."
+    )
+
+    with st.form("synthetic_submission"):
+        customer_id = st.selectbox(
+            "Synthetic customer",
+            test_customers,
+        )
+        amount = st.number_input(
+            "Amount (USD)",
+            min_value=0.01,
+            max_value=25000.00,
+            value=82.60,
+            step=1.00,
+        )
+        submitted = st.form_submit_button(
+            "Submit transaction",
+            use_container_width=True,
+        )
+
+    if submitted:
+        request = Request(
+            os.environ["TRANSACTION_API_URL"]
+            + "/v1/transactions",
+            data=json.dumps({
+                "customer_id": customer_id,
+                "account_id": account_by_customer[
+                    customer_id
+                ],
+                "amount": amount,
+            }).encode(),
+            headers={
+                "Content-Type": "application/json"
+            },
+            method="POST",
+        )
+
+        # VM-internal service calls must not use
+        # any host HTTP proxy settings.
+        opener = build_opener(ProxyHandler({}))
+
+        try:
+            with opener.open(
+                request,
+                timeout=35,
+            ) as response:
+                result = json.load(response)
+
+            st.success(
+                "Kafka accepted transaction "
+                f"{result['event_id']}."
+            )
+
+        except HTTPError as error:
+            try:
+                result = json.load(error)
+            except ValueError:
+                result = {}
+
+            if (
+                error.code == 503
+                and result.get("error")
+                == "Server Busy"
+            ):
+                st.error(
+                    "Server Busy (503). "
+                    "Please retry shortly."
+                )
+            else:
+                st.error(
+                    f"Submission failed "
+                    f"({error.code}): "
+                    f"{result.get('error', 'unknown')}"
+                )
+
+        except URLError as error:
+            st.error(
+                f"Submission service unavailable: "
+                f"{error.reason}"
+            )
+
 st.sidebar.button("Refresh cases", use_container_width=True)
 
 if not cases:
@@ -231,7 +338,109 @@ with evidence_tab:
             st.write(
                 f"**Item:** {alert.get('item_id', 'unknown')}"
             )
+    warehouse = case.get("postgresql_warehouse_evidence")
 
+    if warehouse is None:
+        st.caption(
+            "This case was created before PostgreSQL evidence "
+            "was added to investigations."
+        )
+    else:
+        customer = warehouse.get("customer") or {}
+        item = warehouse.get("item") or {}
+        account = warehouse.get("account") or {}
+        account_context = (
+            warehouse.get("matched_account_context") or {}
+        )
+
+        st.divider()
+        st.subheader("PostgreSQL account evidence")
+        st.caption(
+            "The profile was read during investigation and may "
+            "have changed since the alert. The ledger sample "
+            "contains events observed before the alert; multiple "
+            "events can describe one transaction."
+        )
+
+        st.dataframe(
+            [{
+                "Customer": customer.get("customer_id"),
+                "Institution": (
+                    item.get("institution_name") or "Unknown"
+                ),
+                "Account": account.get("account_id"),
+                "Account type": (
+                    account.get("account_type") or "Unknown"
+                ),
+                "Currency": (
+                    account.get("iso_currency_code") or "Unknown"
+                ),
+            }],
+            hide_index=True,
+            width="stretch",
+        )
+
+        context_cols = st.columns(3)
+        with context_cols[0]:
+            st.metric(
+                "Prior posted outflows",
+                str(account_context.get("prior_count", "—")),
+            )
+        with context_cols[1]:
+            st.metric(
+                "Prior seven days",
+                str(account_context.get("prior_7d_count", "—")),
+            )
+        with context_cols[2]:
+            st.metric(
+                "Prior matching 90 days",
+                str(
+                    account_context.get(
+                        "prior_matching_90d_count", "—"
+                    )
+                ),
+            )
+
+        st.subheader("Recent account ledger events")
+        prior_events = warehouse.get(
+            "recent_prior_account_events"
+        ) or []
+
+        if prior_events:
+            st.dataframe(
+                [
+                    {
+                        "Observed": row.get("observed_at"),
+                        "Date": row.get("transaction_date"),
+                        "Amount": row.get("amount"),
+                        "Merchant": row.get("merchant_name"),
+                        "Transaction": row.get("transaction_id"),
+                    }
+                    for row in prior_events
+                ],
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Amount": st.column_config.NumberColumn(
+                        "Amount", format="$%.2f"
+                    ),
+                },
+            )
+            st.caption(
+                f"Showing {len(prior_events)} recent ledger "
+                "events, capped at 12."
+            )
+        else:
+            st.caption(
+                "No earlier posted account events were returned."
+            )
+
+        with st.expander("Customer's recorded accounts"):
+            st.dataframe(
+                warehouse.get("customer_accounts") or [],
+                hide_index=True,
+                width="stretch",
+            )
 with investigation_tab:
     left, right = st.columns(2)
 
