@@ -43,4 +43,3 @@ The evaluation used test transactions and finite bursts. An anomaly score measur
 | [`services/dashboard/`](services/dashboard/) and [`services/evaluation/`](services/evaluation/) | Analyst UI and performance reporting |
 | [`docs/`](docs/) | [Deployment notes](docs/deployment-plan.md), [live pipeline checkpoint](docs/checkpoint-2026-12-09.md), and [resume notes](docs/resume-state.md) |
 
-Built for **E516 Engineering Cloud Computing**.
